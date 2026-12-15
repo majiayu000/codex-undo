@@ -379,7 +379,18 @@ fn run(cli: Cli) -> Result<()> {
                                     similar::TextDiff::from_lines(old, new)
                                         .unified_diff()
                                         .context_radius(3)
-                                        .header(&label, &label)
+                                        .header(
+                                            if matches!(a.get(p), Some(Entry::Absent)) {
+                                                "/dev/null"
+                                            } else {
+                                                &label
+                                            },
+                                            if matches!(b.get(p), Some(Entry::Absent)) {
+                                                "/dev/null"
+                                            } else {
+                                                &label
+                                            },
+                                        )
                                 );
                             } else {
                                 println!("Binary contents differ.");

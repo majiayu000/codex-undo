@@ -309,6 +309,43 @@ fn corrupt_blob_blocks_restore_before_any_mutation() {
     assert_eq!(fs::read(f.cwd.join("a")).unwrap(), b"after");
 }
 #[test]
+fn diff_uses_a_null_source_only_for_a_recorded_creation() {
+    let mut f = Fixture::new();
+    f.write("ordinary.txt", b"old\n");
+    f.start(1);
+    f.event("PreToolUse", 1, json!({
+        "tool_name": "apply_patch",
+        "tool_input": {"command": "*** Begin Patch\n*** Add File: new note.txt\n+hello\n*** End Patch"}
+    }));
+    f.write("new note.txt", b"hello\n");
+    f.write("ordinary.txt", b"new\n");
+    f.stop(1);
+    drop(f.store);
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_codex-undo"))
+        .env_clear()
+        .env("HOME", f._tmp.path())
+        .current_dir(&f.cwd)
+        .arg("--data-dir")
+        .arg(f._tmp.path().join("store"))
+        .args(["diff", "1"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    let new_file = f.cwd.join("new note.txt");
+    let existing = f.cwd.join("ordinary.txt");
+    assert!(
+        text.contains(&format!("--- /dev/null\n+++ {}\n", new_file.display())),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("--- {0}\n+++ {0}\n", existing.display())),
+        "{text}"
+    );
+    assert_eq!(text.matches("/dev/null").count(), 1, "{text}");
+}
+
+#[test]
 fn patch_move_tracks_both_old_and_new_paths() {
     let cwd = Path::new("/tmp/project");
     let paths=tool_paths(&json!({"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Update File: old\n*** Move to: new\n*** End Patch"}}),cwd).unwrap();
