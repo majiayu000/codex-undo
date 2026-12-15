@@ -296,10 +296,12 @@ fn run(cli: Cli) -> Result<()> {
                     t.number,
                     t.time,
                     t.prompt
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
                         .chars()
                         .take(60)
-                        .collect::<String>()
-                        .replace('\n', " "),
+                        .collect::<String>(),
                     count.map_or("?".into(), |n| n.to_string()),
                     if t.interrupted {
                         " [interrupted]"
