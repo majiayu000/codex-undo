@@ -265,6 +265,31 @@ fn tracking_is_monotonic_and_rewind_keeps_late_unobserved_paths() {
     );
 }
 #[test]
+fn overview_shows_turns_missing_a_final_checkpoint() {
+    let mut f = Fixture::new();
+    f.start(1);
+    f.stop(1);
+    f.start(2);
+    drop(f.store);
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_codex-undo"))
+        .env_clear()
+        .env("HOME", f._tmp.path())
+        .current_dir(&f.cwd)
+        .arg("--data-dir")
+        .arg(f._tmp.path().join("store"))
+        .args(["status", "--all"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    let row = text
+        .lines()
+        .find(|line| line.starts_with("test-session "))
+        .unwrap();
+    assert!(row.contains("turns=2 gaps=0 unfinished=1"), "{text}");
+}
+
+#[test]
 fn interrupted_hook_records_checkpoint_and_notice_is_consumed_once() {
     let mut f = Fixture::new();
     f.write("a", b"before");
