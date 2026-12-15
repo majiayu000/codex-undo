@@ -353,6 +353,35 @@ fn patch_move_tracks_both_old_and_new_paths() {
     assert!(paths.contains(&cwd.join("new")));
 }
 #[test]
+fn list_keeps_multiline_prompts_on_one_readable_row() {
+    let mut f = Fixture::new();
+    f.event(
+        "UserPromptSubmit",
+        1,
+        json!({"prompt": "  第一行\r\n第二行\tpart three\r第四行  "}),
+    );
+    f.stop(1);
+    drop(f.store);
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_codex-undo"))
+        .env_clear()
+        .env("HOME", f._tmp.path())
+        .current_dir(&f.cwd)
+        .arg("--data-dir")
+        .arg(f._tmp.path().join("store"))
+        .args(["list"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(text.lines().count(), 2);
+    assert!(
+        text.contains(" 第一行 第二行 part three 第四行 files=0"),
+        "{text:?}"
+    );
+    assert!(!text.contains(['\r', '\t']));
+}
+
+#[test]
 fn no_prompt_is_explicit_gap_and_unknown_fields_are_ignored() {
     let mut f = Fixture::new();
     f.event("PreToolUse", 1, json!({"new_field":42,"tool_name":"Bash"}));
