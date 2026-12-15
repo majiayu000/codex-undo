@@ -7,6 +7,33 @@ fn binary() -> &'static str {
     env!("CARGO_BIN_EXE_codex-undo")
 }
 #[test]
+fn explicit_data_dir_does_not_require_home_or_use_environment_defaults() {
+    let tmp = tempfile::tempdir().unwrap();
+    let explicit = tmp.path().join("selected");
+    let other = tmp.path().join("unused");
+    for competing in [false, true] {
+        let mut command = Command::new(binary());
+        command.env_clear().current_dir(tmp.path());
+        if competing {
+            command.env("CODEX_UNDO_DATA_DIR", &other);
+        }
+        let out = command
+            .arg("--data-dir")
+            .arg(&explicit)
+            .args(["status", "--all"])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(explicit.is_dir());
+        assert!(!other.exists());
+    }
+}
+
+#[test]
 fn install_twice_uninstall_preserves_foreign_hooks_and_backups() {
     let tmp = tempfile::tempdir().unwrap();
     let p = tmp.path().join("hooks.json");

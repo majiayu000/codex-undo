@@ -216,7 +216,10 @@ fn run(cli: Cli) -> Result<()> {
     if let Command::Uninstall { hooks_file } = cli.command {
         return install(hooks_path(hooks_file)?, true);
     }
-    let root = cli.data_dir.unwrap_or(default_data_dir()?);
+    let root = match cli.data_dir {
+        Some(path) => path,
+        None => default_data_dir()?,
+    };
     if let Command::Hook { event } = cli.command {
         let mut input = String::new();
         io::stdin()
