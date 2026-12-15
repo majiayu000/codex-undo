@@ -258,12 +258,14 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Status { all: true } => {
             for s in store.sessions()? {
+                let unfinished = s.turns.iter().filter(|turn| !turn.finished).count();
                 println!(
-                    "{} {} turns={} gaps={}",
+                    "{} {} turns={} gaps={} unfinished={}",
                     s.id,
                     s.cwd.display(),
                     s.turns.len(),
-                    s.gaps.len()
+                    s.gaps.len(),
+                    unfinished
                 );
             }
             println!("Store: {} ({} bytes)", store.root.display(), store.bytes()?);
