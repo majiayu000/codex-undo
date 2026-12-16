@@ -112,7 +112,9 @@ $XDG_DATA_HOME/codex-undo/                    # Linux default: ~/.local/share/co
   lock
 ```
 
-Use `--data-dir PATH` or `CODEX_UNDO_DATA_DIR` for an isolated store. The advisory
+For an isolated store, `--data-dir PATH` takes precedence over
+`CODEX_UNDO_DATA_DIR`, then `XDG_DATA_HOME`, then the platform default.
+An explicit path works even when `HOME` is unset. The advisory
 process lock covers hooks and commands using that store. Content and manifest
 hashes are checked; a torn final journal append preserves earlier complete
 records. The stat cache compares size, inode, device, nanosecond mtime/ctime and
