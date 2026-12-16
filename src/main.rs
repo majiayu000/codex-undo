@@ -364,7 +364,14 @@ fn run(cli: Cli) -> Result<()> {
                 .collect::<std::collections::BTreeSet<_>>()
             {
                 if a.get(p) != b.get(p) {
-                    println!("{}: {:?} -> {:?}", p.display(), a.get(p), b.get(p));
+                    // Keep a path on one line, including in the unified diff headers.
+                    let label = p.to_string_lossy();
+                    let label = if label.bytes().any(|b| matches!(b, 0..=31 | b'"' | b'\\')) {
+                        serde_json::to_string(&label)?
+                    } else {
+                        label.into_owned()
+                    };
+                    println!("{label}: {:?} -> {:?}", a.get(p), b.get(p));
                     let old = match a.get(p) {
                         Some(Entry::File { blob, .. }) => Some(store.blob(blob)?),
                         Some(Entry::Absent) => Some(Vec::new()),
@@ -380,7 +387,6 @@ fn run(cli: Cli) -> Result<()> {
                             (std::str::from_utf8(&old), std::str::from_utf8(&new))
                         {
                             if !old.contains('\0') && !new.contains('\0') {
-                                let label = p.display().to_string();
                                 print!(
                                     "{}",
                                     similar::TextDiff::from_lines(old, new)
