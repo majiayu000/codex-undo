@@ -257,7 +257,16 @@ fn run(cli: Cli) -> Result<()> {
             return Ok(());
         }
         Command::Status { all: true } => {
-            for s in store.sessions()? {
+            let mut sessions = store.sessions()?;
+            let unidentified = sessions.iter().filter(|s| s.id.is_empty()).count();
+            if unidentified > 0 {
+                eprintln!(
+                    "GAP: {unidentified} journal(s) have no complete session record and are not listed"
+                );
+                sessions.retain(|s| !s.id.is_empty());
+            }
+            sessions.sort_unstable_by(|a, b| a.cwd.cmp(&b.cwd).then_with(|| a.id.cmp(&b.id)));
+            for s in sessions {
                 let unfinished = s.turns.iter().filter(|turn| !turn.finished).count();
                 println!(
                     "{} {} turns={} gaps={} unfinished={}",
@@ -316,12 +325,9 @@ fn run(cli: Cli) -> Result<()> {
             }
         }
         Command::Status { .. } => {
-            println!(
-                "Session {} | {} turns | {} bytes",
-                s.id,
-                s.turns.len(),
-                store.bytes()?
-            );
+            let store_bytes = store.bytes()?;
+            println!("Session {} | {} turns", s.id, s.turns.len());
+            println!("Store: {} ({} bytes)", store.root.display(), store_bytes);
             println!("Coverage is partial; status cannot detect hooks that never ran.");
             for gap in &s.gaps {
                 println!("GAP: {gap}");
