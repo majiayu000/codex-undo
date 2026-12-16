@@ -7,6 +7,8 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 
+mod status;
+
 #[derive(Parser)]
 #[command(
     version,
@@ -335,10 +337,9 @@ fn run(cli: Cli) -> Result<()> {
                 );
             }
             if let Some(latest) = s.latest {
-                for e in store.manifest(&latest)?.values() {
-                    if let Entry::File { blob, .. } = e {
-                        store.blob(blob)?;
-                    }
+                let manifest = store.manifest(&latest)?;
+                for blob in status::blob_ids(&manifest) {
+                    store.blob(blob)?;
                 }
                 println!("Latest checkpoint objects verified.");
             }
