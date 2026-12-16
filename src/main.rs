@@ -1,3 +1,5 @@
+mod list;
+
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Parser, Subcommand};
 use codex_undo::*;
@@ -285,17 +287,8 @@ fn run(cli: Cli) -> Result<()> {
         Command::List => {
             println!("Session {} {} gaps={}", s.id, s.cwd.display(), s.gaps.len());
             for t in s.turns.iter().rev() {
-                let start = store.manifest(&t.start)?;
-                let end = t.end.as_deref().map(|id| store.manifest(id)).transpose()?;
-                let count = end.as_ref().map(|end| {
-                    start
-                        .keys()
-                        .chain(end.keys())
-                        .collect::<std::collections::BTreeSet<_>>()
-                        .into_iter()
-                        .filter(|p| start.get(*p) != end.get(*p))
-                        .count()
-                });
+                let count =
+                    list::changed_files(&t.start, t.end.as_deref(), |id| store.manifest(id))?;
                 println!(
                     "{} {} {} files={}{}",
                     t.number,
