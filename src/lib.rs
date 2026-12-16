@@ -24,7 +24,9 @@ pub fn default_data_dir() -> Result<PathBuf> {
     if let Some(p) = std::env::var_os("CODEX_UNDO_DATA_DIR") {
         return Ok(p.into());
     }
-    if let Some(p) = std::env::var_os("XDG_DATA_HOME") {
+    if let Some(p) = std::env::var_os("XDG_DATA_HOME")
+        && Path::new(&p).is_absolute()
+    {
         return Ok(PathBuf::from(p).join("codex-undo"));
     }
     let home = PathBuf::from(std::env::var_os("HOME").context("HOME is unset")?);
