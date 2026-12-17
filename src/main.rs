@@ -64,9 +64,10 @@ fn hooks_path(explicit: Option<PathBuf>) -> Result<PathBuf> {
     if let Some(p) = explicit {
         return Ok(p);
     }
-    let home = std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .unwrap_or(PathBuf::from(std::env::var_os("HOME").context("HOME unset")?).join(".codex"));
+    let home = match std::env::var_os("CODEX_HOME") {
+        Some(path) => PathBuf::from(path),
+        None => PathBuf::from(std::env::var_os("HOME").context("HOME unset")?).join(".codex"),
+    };
     Ok(home.join("hooks.json"))
 }
 fn install(path: PathBuf, remove: bool) -> Result<()> {
