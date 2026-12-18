@@ -34,6 +34,43 @@ fn explicit_data_dir_does_not_require_home_or_use_environment_defaults() {
 }
 
 #[test]
+fn codex_home_selects_the_hook_file_without_requiring_home() {
+    let tmp = tempfile::tempdir().unwrap();
+    let selected = tmp.path().join("selected");
+    let fallback = tmp.path().join("fallback");
+    for action in ["install", "uninstall"] {
+        let out = Command::new(binary())
+            .env_clear()
+            .current_dir(tmp.path())
+            .env("CODEX_HOME", &selected)
+            .arg(action)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let doc: serde_json::Value =
+            serde_json::from_slice(&fs::read(selected.join("hooks.json")).unwrap()).unwrap();
+        assert_eq!(
+            doc["hooks"]["Stop"].as_array().unwrap().len(),
+            usize::from(action == "install")
+        );
+    }
+
+    let out = Command::new(binary())
+        .env_clear()
+        .current_dir(tmp.path())
+        .env("HOME", &fallback)
+        .arg("install")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(fallback.join(".codex/hooks.json").is_file());
+}
+
+#[test]
 fn install_twice_uninstall_preserves_foreign_hooks_and_backups() {
     let tmp = tempfile::tempdir().unwrap();
     let p = tmp.path().join("hooks.json");
@@ -238,4 +275,26 @@ fn hook_binary_handles_external_ignore_and_git_subdirectory() {
     assert!(s.tracked.contains(&root.join("repo/sibling.txt")));
     assert!(!s.tracked.contains(&root.join("private.key")));
     assert!(!data.join("hook-failures.log").exists());
+}
+
+#[test]
+fn uninstall_missing_hooks_preserves_absence() {
+    let tmp = tempfile::tempdir().unwrap();
+    for path in [
+        tmp.path().join("hooks.json"),
+        tmp.path().join("new-home/hooks.json"),
+    ] {
+        let out = Command::new(binary())
+            .args(["uninstall", "--hooks-file"])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!path.exists());
+    }
+    assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
 }
