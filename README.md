@@ -50,9 +50,11 @@ its own durable safety snapshot, including forced operations.
 
 For multiple sessions in one project, pass `--session ID`; `status --all` lists
 IDs. Inside a Codex shell that exposes `CODEX_THREAD_ID`, that value selects the
-session. This tool's turn numbers are **local checkpoint numbers**, not verified
-indices into the client's conversation menu. The terminal `!` shortcut remains
-unverified; using another terminal works in the tested CLI scenarios.
+session. The `Store` line in either status view counts total file bytes in the
+shared store, not bytes for the selected session. This tool's turn numbers are
+**local checkpoint numbers**, not verified indices into the client's conversation
+menu. The terminal `!` shortcut remains unverified; using another terminal works
+in the tested CLI scenarios.
 
 File restore does not change conversation. The next `UserPromptSubmit` hook adds
 a reminder to reread affected files. Use Codex's own conversation fork separately.
