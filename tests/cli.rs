@@ -276,3 +276,25 @@ fn hook_binary_handles_external_ignore_and_git_subdirectory() {
     assert!(!s.tracked.contains(&root.join("private.key")));
     assert!(!data.join("hook-failures.log").exists());
 }
+
+#[test]
+fn uninstall_missing_hooks_preserves_absence() {
+    let tmp = tempfile::tempdir().unwrap();
+    for path in [
+        tmp.path().join("hooks.json"),
+        tmp.path().join("new-home/hooks.json"),
+    ] {
+        let out = Command::new(binary())
+            .args(["uninstall", "--hooks-file"])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!path.exists());
+    }
+    assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
+}

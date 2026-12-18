@@ -73,6 +73,10 @@ fn hooks_path(explicit: Option<PathBuf>) -> Result<PathBuf> {
 fn install(path: PathBuf, remove: bool) -> Result<()> {
     use fs2::FileExt;
     use std::os::unix::fs::OpenOptionsExt;
+    if remove && fs::symlink_metadata(&path).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+        println!("No hooks file at {}", path.display());
+        return Ok(());
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -90,6 +94,10 @@ fn install(path: PathBuf, remove: bool) -> Result<()> {
     lock.lock_exclusive()?;
     let old = match fs::read(&path) {
         Ok(b) => Some(b),
+        Err(e) if remove && e.kind() == io::ErrorKind::NotFound => {
+            println!("No hooks file at {}", path.display());
+            return Ok(());
+        }
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.into()),
     };
