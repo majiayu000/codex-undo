@@ -226,6 +226,15 @@ fn diff_entries<'a>(a: &'a Manifest, b: &'a Manifest) -> impl Iterator<Item = Di
         }
     })
 }
+fn diff_label(path: &std::path::Path) -> serde_json::Result<std::borrow::Cow<'_, str>> {
+    let label = path.to_string_lossy();
+    if label.bytes().any(|b| matches!(b, 0..=31 | b'"' | b'\\')) {
+        serde_json::to_string(&label).map(std::borrow::Cow::Owned)
+    } else {
+        Ok(label)
+    }
+}
+
 fn show(changes: &[Change]) {
     for c in changes {
         println!(
@@ -424,12 +433,7 @@ fn run(cli: Cli) -> Result<()> {
             let b = store.manifest(t.end.as_deref().context("turn has no end checkpoint")?)?;
             for (p, before, after) in diff_entries(&a, &b) {
                 // Keep a path on one line, including in the unified diff headers.
-                let label = p.to_string_lossy();
-                let label = if label.bytes().any(|b| matches!(b, 0..=31 | b'"' | b'\\')) {
-                    serde_json::to_string(&label)?
-                } else {
-                    label.into_owned()
-                };
+                let label = diff_label(p)?;
                 println!("{label}: {:?} -> {:?}", before, after);
                 let old = match before {
                     Some(Entry::File { blob, .. }) => Some(store.blob(blob)?),
@@ -604,5 +608,30 @@ mod diff_entries_tests {
                 assert_eq!(diff_entries(&a, &b).collect::<Vec<_>>(), reference);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod diff_label_tests {
+    use super::diff_label;
+    use std::borrow::Cow;
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+
+    #[test]
+    fn only_plain_valid_paths_can_borrow_their_original_label() {
+        let plain = "folder/简报 v2.txt";
+        assert!(matches!(diff_label(Path::new(plain)).unwrap(), Cow::Borrowed(s) if s == plain));
+        let quoted = "folder/a\nb";
+        assert!(
+            matches!(diff_label(Path::new(quoted)).unwrap(), Cow::Owned(s)
+            if s == serde_json::to_string(quoted).unwrap())
+        );
+        let bytes = OsStr::from_bytes(b"folder/invalid-\xff");
+        assert!(
+            matches!(diff_label(Path::new(bytes)).unwrap(), Cow::Owned(s)
+            if s == "folder/invalid-�")
+        );
     }
 }
