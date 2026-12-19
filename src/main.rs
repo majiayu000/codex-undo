@@ -190,6 +190,42 @@ fn prompt_preview<'a>(words: impl Iterator<Item = &'a str>) -> String {
     preview
 }
 
+type DiffEntry<'a> = (&'a std::path::Path, Option<&'a Entry>, Option<&'a Entry>);
+
+// Both manifests are already path-sorted. Walk them once, without building a
+// second tree or looking each path up again.
+fn diff_entries<'a>(a: &'a Manifest, b: &'a Manifest) -> impl Iterator<Item = DiffEntry<'a>> {
+    use std::cmp::Ordering;
+    let mut a = a.iter().peekable();
+    let mut b = b.iter().peekable();
+    std::iter::from_fn(move || {
+        loop {
+            let order = match (a.peek(), b.peek()) {
+                (Some((ap, _)), Some((bp, _))) => ap.cmp(bp),
+                (Some(_), None) => Ordering::Less,
+                (None, Some(_)) => Ordering::Greater,
+                (None, None) => return None,
+            };
+            match order {
+                Ordering::Less => {
+                    let (p, before) = a.next()?;
+                    return Some((p.as_path(), Some(before), None));
+                }
+                Ordering::Greater => {
+                    let (p, after) = b.next()?;
+                    return Some((p.as_path(), None, Some(after)));
+                }
+                Ordering::Equal => {
+                    let (p, before) = a.next()?;
+                    let (_, after) = b.next()?;
+                    if before != after {
+                        return Some((p.as_path(), Some(before), Some(after)));
+                    }
+                }
+            }
+        }
+    })
+}
 fn show(changes: &[Change]) {
     for c in changes {
         println!(
@@ -386,59 +422,53 @@ fn run(cli: Cli) -> Result<()> {
                 .context("turn not found")?;
             let a = store.manifest(&t.start)?;
             let b = store.manifest(t.end.as_deref().context("turn has no end checkpoint")?)?;
-            for p in a
-                .keys()
-                .chain(b.keys())
-                .collect::<std::collections::BTreeSet<_>>()
-            {
-                if a.get(p) != b.get(p) {
-                    // Keep a path on one line, including in the unified diff headers.
-                    let label = p.to_string_lossy();
-                    let label = if label.bytes().any(|b| matches!(b, 0..=31 | b'"' | b'\\')) {
-                        serde_json::to_string(&label)?
-                    } else {
-                        label.into_owned()
-                    };
-                    println!("{label}: {:?} -> {:?}", a.get(p), b.get(p));
-                    let old = match a.get(p) {
-                        Some(Entry::File { blob, .. }) => Some(store.blob(blob)?),
-                        Some(Entry::Absent) => Some(Vec::new()),
-                        _ => None,
-                    };
-                    let new = match b.get(p) {
-                        Some(Entry::File { blob, .. }) => Some(store.blob(blob)?),
-                        Some(Entry::Absent) => Some(Vec::new()),
-                        _ => None,
-                    };
-                    if let (Some(old), Some(new)) = (old, new) {
-                        if let (Ok(old), Ok(new)) =
-                            (std::str::from_utf8(&old), std::str::from_utf8(&new))
-                        {
-                            if !old.contains('\0') && !new.contains('\0') {
-                                print!(
-                                    "{}",
-                                    similar::TextDiff::from_lines(old, new)
-                                        .unified_diff()
-                                        .context_radius(3)
-                                        .header(
-                                            if matches!(a.get(p), Some(Entry::Absent)) {
-                                                "/dev/null"
-                                            } else {
-                                                &label
-                                            },
-                                            if matches!(b.get(p), Some(Entry::Absent)) {
-                                                "/dev/null"
-                                            } else {
-                                                &label
-                                            },
-                                        )
-                                );
-                            } else {
-                                println!("Binary contents differ.");
-                            }
+            for (p, before, after) in diff_entries(&a, &b) {
+                // Keep a path on one line, including in the unified diff headers.
+                let label = p.to_string_lossy();
+                let label = if label.bytes().any(|b| matches!(b, 0..=31 | b'"' | b'\\')) {
+                    serde_json::to_string(&label)?
+                } else {
+                    label.into_owned()
+                };
+                println!("{label}: {:?} -> {:?}", before, after);
+                let old = match before {
+                    Some(Entry::File { blob, .. }) => Some(store.blob(blob)?),
+                    Some(Entry::Absent) => Some(Vec::new()),
+                    _ => None,
+                };
+                let new = match after {
+                    Some(Entry::File { blob, .. }) => Some(store.blob(blob)?),
+                    Some(Entry::Absent) => Some(Vec::new()),
+                    _ => None,
+                };
+                if let (Some(old), Some(new)) = (old, new) {
+                    if let (Ok(old), Ok(new)) =
+                        (std::str::from_utf8(&old), std::str::from_utf8(&new))
+                    {
+                        if !old.contains('\0') && !new.contains('\0') {
+                            print!(
+                                "{}",
+                                similar::TextDiff::from_lines(old, new)
+                                    .unified_diff()
+                                    .context_radius(3)
+                                    .header(
+                                        if matches!(before, Some(Entry::Absent)) {
+                                            "/dev/null"
+                                        } else {
+                                            &label
+                                        },
+                                        if matches!(after, Some(Entry::Absent)) {
+                                            "/dev/null"
+                                        } else {
+                                            &label
+                                        },
+                                    )
+                            );
                         } else {
                             println!("Binary contents differ.");
                         }
+                    } else {
+                        println!("Binary contents differ.");
                     }
                 }
             }
@@ -529,5 +559,50 @@ mod prompt_tests {
             "first second third"
         );
         assert_eq!(prompt_preview(std::iter::empty()), "");
+    }
+}
+
+#[cfg(test)]
+mod diff_entries_tests {
+    use super::*;
+
+    #[test]
+    fn sorted_diff_matches_union_for_all_small_manifest_pairs() {
+        use std::collections::BTreeSet;
+        let manifest = |mut code: usize| -> Manifest {
+            ["a", "b", "c", "d"]
+                .into_iter()
+                .filter_map(|path| {
+                    let entry = match code % 3 {
+                        0 => None,
+                        1 => Some(Entry::Absent),
+                        _ => Some(Entry::File {
+                            blob: "synthetic".into(),
+                            mode: 0o644,
+                            size: 9,
+                        }),
+                    };
+                    code /= 3;
+                    entry.map(|entry| (PathBuf::from(path), entry))
+                })
+                .collect()
+        };
+        for left in 0..81 {
+            for right in 0..81 {
+                let a = manifest(left);
+                let b = manifest(right);
+                let reference = a
+                    .keys()
+                    .chain(b.keys())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .filter_map(|p| {
+                        let (before, after) = (a.get(p), b.get(p));
+                        (before != after).then_some((p.as_path(), before, after))
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(diff_entries(&a, &b).collect::<Vec<_>>(), reference);
+            }
+        }
     }
 }
