@@ -171,6 +171,25 @@ fn install(path: PathBuf, remove: bool) -> Result<()> {
     }
     Ok(())
 }
+fn prompt_preview<'a>(words: impl Iterator<Item = &'a str>) -> String {
+    let mut preview = String::new();
+    let mut remaining = 60;
+    for (index, word) in words.enumerate() {
+        if index != 0 {
+            preview.push(' ');
+            remaining -= 1;
+        }
+        for ch in word.chars().take(remaining) {
+            preview.push(ch);
+            remaining -= 1;
+        }
+        if remaining == 0 {
+            break;
+        }
+    }
+    preview
+}
+
 fn show(changes: &[Change]) {
     for c in changes {
         println!(
@@ -318,13 +337,7 @@ fn run(cli: Cli) -> Result<()> {
                     "{} {} {} files={}{}",
                     t.number,
                     t.time,
-                    t.prompt
-                        .split_whitespace()
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                        .chars()
-                        .take(60)
-                        .collect::<String>(),
+                    prompt_preview(t.prompt.split_whitespace()),
                     count.map_or("?".into(), |n| n.to_string()),
                     if t.interrupted {
                         " [interrupted]"
@@ -492,5 +505,29 @@ fn main() {
             eprintln!("codex-undo: {e:#}");
             std::process::exit(1);
         }
+    }
+}
+
+#[cfg(test)]
+mod prompt_tests {
+    use super::prompt_preview;
+    use std::cell::Cell;
+
+    #[test]
+    fn list_preview_only_consumes_words_that_fit() {
+        let seen = Cell::new(0);
+        let words = std::iter::repeat_n("東京", 4096).inspect(|_| seen.set(seen.get() + 1));
+        let preview = prompt_preview(words);
+        assert_eq!(preview, "東京 ".repeat(20));
+        assert_eq!(seen.get(), 21);
+        assert_eq!(
+            prompt_preview(
+                "  first	second
+ third "
+                    .split_whitespace()
+            ),
+            "first second third"
+        );
+        assert_eq!(prompt_preview(std::iter::empty()), "");
     }
 }
