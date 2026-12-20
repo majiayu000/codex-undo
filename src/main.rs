@@ -226,6 +226,10 @@ fn diff_entries<'a>(a: &'a Manifest, b: &'a Manifest) -> impl Iterator<Item = Di
         }
     })
 }
+fn changed_file_count(start: &Manifest, end: &Manifest) -> usize {
+    diff_entries(start, end).count()
+}
+
 fn diff_label(path: &std::path::Path) -> serde_json::Result<std::borrow::Cow<'_, str>> {
     let label = path.to_string_lossy();
     if label.bytes().any(|b| matches!(b, 0..=31 | b'"' | b'\\')) {
@@ -369,15 +373,7 @@ fn run(cli: Cli) -> Result<()> {
             for t in s.turns.iter().rev() {
                 let start = store.manifest(&t.start)?;
                 let end = t.end.as_deref().map(|id| store.manifest(id)).transpose()?;
-                let count = end.as_ref().map(|end| {
-                    start
-                        .keys()
-                        .chain(end.keys())
-                        .collect::<std::collections::BTreeSet<_>>()
-                        .into_iter()
-                        .filter(|p| start.get(*p) != end.get(*p))
-                        .count()
-                });
+                let count = end.as_ref().map(|end| changed_file_count(&start, end));
                 println!(
                     "{} {} {} files={}{}",
                     t.number,
@@ -633,5 +629,55 @@ mod diff_label_tests {
             matches!(diff_label(Path::new(bytes)).unwrap(), Cow::Owned(s)
             if s == "folder/invalid-�")
         );
+    }
+}
+
+#[cfg(test)]
+mod list_count_tests {
+    use super::*;
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+
+    struct CountAlloc;
+    thread_local! { static COUNT: Cell<Option<usize>> = const { Cell::new(None) }; }
+    #[global_allocator]
+    static ALLOC: CountAlloc = CountAlloc;
+
+    unsafe impl GlobalAlloc for CountAlloc {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            let _ = COUNT.try_with(|count| {
+                if let Some(value) = count.get() {
+                    count.set(Some(value + 1));
+                }
+            });
+            unsafe { System.alloc(layout) }
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            unsafe { System.dealloc(ptr, layout) };
+        }
+    }
+
+    #[test]
+    fn list_counts_changed_paths_without_allocating_a_union() {
+        let before: Manifest = (0..128)
+            .map(|i| (PathBuf::from(format!("file-{i:03}")), Entry::Absent))
+            .collect();
+        let mut after = before.clone();
+        after.remove(std::path::Path::new("file-000"));
+        after.insert(
+            PathBuf::from("file-001"),
+            Entry::File {
+                blob: "synthetic".into(),
+                mode: 0o644,
+                size: 9,
+            },
+        );
+        after.insert(PathBuf::from("file-new"), Entry::Absent);
+        COUNT.with(|count| count.set(Some(0)));
+        let changed = changed_file_count(&before, &after);
+        let allocations = COUNT.with(|count| count.replace(None).unwrap());
+        assert_eq!(changed, 3);
+        assert_eq!(allocations, 0);
     }
 }
