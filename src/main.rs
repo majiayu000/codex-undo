@@ -378,7 +378,7 @@ fn run(cli: Cli) -> Result<()> {
                     "{} {} {} files={}{}",
                     t.number,
                     t.time,
-                    prompt_preview(t.prompt.split_whitespace()),
+                    prompt_preview(t.prompt.split_whitespace()).trim_end(),
                     count.map_or("?".into(), |n| n.to_string()),
                     if t.interrupted {
                         " [interrupted]"
