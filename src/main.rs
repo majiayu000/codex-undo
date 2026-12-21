@@ -441,7 +441,9 @@ fn run(cli: Cli) -> Result<()> {
                     Some(Entry::Absent) => Some(Vec::new()),
                     _ => None,
                 };
-                if let (Some(old), Some(new)) = (old, new) {
+                if let (Some(old), Some(new)) = (old, new)
+                    && old != new
+                {
                     if let (Ok(old), Ok(new)) =
                         (std::str::from_utf8(&old), std::str::from_utf8(&new))
                     {
