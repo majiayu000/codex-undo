@@ -68,3 +68,37 @@ fn list_omits_a_separator_when_no_next_character_fits() {
         "{stdout}"
     );
 }
+
+#[test]
+fn list_keeps_multiline_working_directory_in_one_header() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("store");
+    let store = Store::open(root.clone()).unwrap();
+    let cwd = temp.path().join("two\nlines");
+    fs::create_dir(&cwd).unwrap();
+    let path = serde_json::to_string(&cwd).unwrap();
+    let record = format!(r#"{{"event":"Session","id":"fixture","cwd":{path},"source":"test"}}"#);
+    fs::write(
+        root.join("sessions")
+            .join(format!("{}.jsonl", hash(b"fixture"))),
+        format!(
+            "{{\"record\":{record},\"checksum\":\"{}\"}}\n",
+            hash(record.as_bytes())
+        ),
+    )
+    .unwrap();
+    drop(store);
+    let output = Command::new(env!("CARGO_BIN_EXE_codex-undo"))
+        .env_clear()
+        .current_dir(temp.path())
+        .arg("--data-dir")
+        .arg(root)
+        .args(["--session", "fixture", "list"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("Session fixture {path} gaps=0\n")
+    );
+}
