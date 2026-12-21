@@ -64,3 +64,34 @@ fn overview_reports_unidentified_journals_without_inventing_session_rows() {
     );
     assert_eq!(fs::read(journals.join("incomplete.jsonl")).unwrap(), b"{");
 }
+
+#[test]
+#[cfg(unix)]
+fn overview_keeps_a_workspace_with_a_newline_on_one_row() {
+    let tmp = tempfile::tempdir().unwrap();
+    let project = tmp.path().join("first\nsecond");
+    fs::create_dir(&project).unwrap();
+    let store = tmp.path().join("store");
+    let journals = store.join("sessions");
+    fs::create_dir_all(&journals).unwrap();
+    journal(&journals, &project, "fixture", false);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_codex-undo"))
+        .current_dir(tmp.path())
+        .arg("--data-dir")
+        .arg(store)
+        .args(["status", "--all"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let label = serde_json::to_string(&project.to_string_lossy()).unwrap();
+    let rows: Vec<_> = stdout
+        .lines()
+        .filter(|s| !s.starts_with("Store:"))
+        .collect();
+    assert_eq!(
+        rows,
+        [format!("fixture {label} turns=0 gaps=0 unfinished=0")]
+    );
+}

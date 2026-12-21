@@ -351,7 +351,7 @@ fn run(cli: Cli) -> Result<()> {
                 println!(
                     "{} {} turns={} gaps={} unfinished={}",
                     s.id,
-                    s.cwd.display(),
+                    diff_label(&s.cwd)?,
                     s.turns.len(),
                     s.gaps.len(),
                     unfinished
