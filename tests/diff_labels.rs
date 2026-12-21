@@ -4,12 +4,11 @@ use std::fs;
 use std::process::Command;
 
 // Create the minimal checksummed journal directly. No hooks or file restores.
-fn diff(name: &str) -> String {
+fn diff(name: &str, content: &[u8], mode_only: bool) -> String {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("data");
     let store = Store::open(root.clone()).unwrap();
     let path = tmp.path().join(name);
-    let content = b"added\n";
     let blob = hash(content);
     let dir = root.join("blobs").join(&blob[..2]);
     fs::create_dir(&dir).unwrap();
@@ -24,7 +23,15 @@ fn diff(name: &str) -> String {
         number: 1,
         time: 1,
         prompt: "example".into(),
-        start: manifest(Entry::Absent),
+        start: manifest(if mode_only {
+            Entry::File {
+                blob: blob.clone(),
+                mode: 0o755,
+                size: content.len() as u64,
+            }
+        } else {
+            Entry::Absent
+        }),
         end: Some(manifest(Entry::File {
             blob,
             mode: 0o644,
@@ -76,7 +83,7 @@ fn unusual_file_names_stay_in_one_unambiguous_diff_label() {
         "columns\ttwo.txt",
         r#"quote"and\slash"#,
     ] {
-        let out = diff(name);
+        let out = diff(name, b"added\n", false);
         let label = serde_json::to_string(&format!("PROJECT/{name}")).unwrap();
         assert!(out.starts_with(&format!("{label}: ")), "{out}");
         assert!(
@@ -90,7 +97,17 @@ fn unusual_file_names_stay_in_one_unambiguous_diff_label() {
 
 #[test]
 fn plain_unicode_and_spaced_names_retain_their_original_label() {
-    let out = diff("简报 v2.txt");
+    let out = diff("简报 v2.txt", b"added\n", false);
     assert!(out.starts_with("PROJECT/简报 v2.txt: "));
     assert!(out.contains("\n--- /dev/null\n+++ PROJECT/简报 v2.txt\n@@ "));
+}
+
+#[test]
+fn binary_mode_only_diff_does_not_report_content_changes() {
+    let binary = b"\x00binary";
+    let out = diff("fixture.bin", binary, true);
+    assert!(out.starts_with("PROJECT/fixture.bin: "), "{out}");
+    assert!(!out.contains("Binary contents differ."), "{out}");
+    let added = diff("fixture.bin", binary, false);
+    assert!(added.contains("Binary contents differ."), "{added}");
 }
