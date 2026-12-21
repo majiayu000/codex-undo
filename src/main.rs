@@ -369,7 +369,12 @@ fn run(cli: Cli) -> Result<()> {
     let s = store.select(session.as_deref(), &cwd)?;
     match cli.command {
         Command::List => {
-            println!("Session {} {} gaps={}", s.id, s.cwd.display(), s.gaps.len());
+            println!(
+                "Session {} {} gaps={}",
+                s.id,
+                diff_label(&s.cwd)?,
+                s.gaps.len()
+            );
             for t in s.turns.iter().rev() {
                 let start = store.manifest(&t.start)?;
                 let end = t.end.as_deref().map(|id| store.manifest(id)).transpose()?;
