@@ -278,6 +278,43 @@ fn hook_binary_handles_external_ignore_and_git_subdirectory() {
 }
 
 #[test]
+fn bare_hook_filename_supports_replacement_and_exact_backups() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("hooks.json");
+    let original = b"{ \"extra\": 42, \"hooks\": {} }\n";
+    fs::write(&path, original).unwrap();
+
+    for action in ["install", "uninstall"] {
+        let before = fs::read(&path).unwrap();
+        let out = Command::new(binary())
+            .env_clear()
+            .current_dir(tmp.path())
+            .args([action, "--hooks-file", "hooks.json"])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let doc: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(doc["extra"], 42);
+        assert_eq!(
+            doc["hooks"]["Stop"].as_array().unwrap().len(),
+            usize::from(action == "install")
+        );
+        assert!(fs::read_dir(tmp.path()).unwrap().any(|e| {
+            let p = e.unwrap().path();
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("hooks.codex-undo-backup-")
+                && fs::read(p).unwrap() == before
+        }));
+    }
+}
+
+#[test]
 fn uninstall_missing_hooks_preserves_absence() {
     let tmp = tempfile::tempdir().unwrap();
     for path in [
