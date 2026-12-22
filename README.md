@@ -116,8 +116,14 @@ $XDG_DATA_HOME/codex-undo/                    # Linux default: ~/.local/share/co
 
 For an isolated store, `--data-dir PATH` takes precedence over
 `CODEX_UNDO_DATA_DIR`, then `XDG_DATA_HOME`, then the platform default.
-An explicit path works even when `HOME` is unset. The advisory
-process lock covers hooks and commands using that store. Content and manifest
+An explicit path works even when `HOME` is unset. Empty or relative
+`XDG_DATA_HOME` values are ignored per the [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/).
+To inspect history saved under an empty or relative value by an older version,
+run `codex-undo --data-dir PATH status --all` with the old store directory
+(including the final `codex-undo` component). No existing files are moved.
+
+The advisory process lock covers hooks and commands using that store.
+Content and manifest
 hashes are checked; a torn final journal append preserves earlier complete
 records. The stat cache compares size, inode, device, nanosecond mtime/ctime and
 permissions, and distrusts recent fingerprints. Recovery reads full contents.
