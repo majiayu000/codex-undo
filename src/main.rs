@@ -321,12 +321,15 @@ fn run(cli: Cli) -> Result<()> {
         return Ok(());
     }
     let mut store = Store::open(root)?;
-    if let Ok(failures) = fs::read_to_string(store.root.join("hook-failures.log")) {
-        eprintln!(
-            "GAP: {} hook failure(s) in {}",
-            failures.lines().count(),
-            store.root.join("hook-failures.log").display()
-        );
+    let failure_log = store.root.join("hook-failures.log");
+    if let Ok(failures) = fs::read_to_string(&failure_log) {
+        let count = failures
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .count();
+        if count > 0 {
+            eprintln!("GAP: {count} hook failure(s) in {}", failure_log.display());
+        }
     }
     match cli.command {
         Command::Gc => {
