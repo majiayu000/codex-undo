@@ -1,9 +1,13 @@
+mod list;
+
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Parser, Subcommand};
 use codex_undo::*;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
+
+mod status;
 
 #[derive(Parser)]
 #[command(
@@ -379,9 +383,8 @@ fn run(cli: Cli) -> Result<()> {
                 s.gaps.len()
             );
             for t in s.turns.iter().rev() {
-                let start = store.manifest(&t.start)?;
-                let end = t.end.as_deref().map(|id| store.manifest(id)).transpose()?;
-                let count = end.as_ref().map(|end| changed_file_count(&start, end));
+                let count =
+                    list::changed_files(&t.start, t.end.as_deref(), |id| store.manifest(id))?;
                 println!(
                     "{} {} {} files={}{}",
                     t.number,
@@ -419,10 +422,9 @@ fn run(cli: Cli) -> Result<()> {
                 );
             }
             if let Some(latest) = s.latest {
-                for e in store.manifest(&latest)?.values() {
-                    if let Entry::File { blob, .. } = e {
-                        store.blob(blob)?;
-                    }
+                let manifest = store.manifest(&latest)?;
+                for blob in status::blob_ids(&manifest) {
+                    store.blob(blob)?;
                 }
                 println!("Latest checkpoint objects verified.");
             }
