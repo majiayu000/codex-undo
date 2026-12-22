@@ -11,6 +11,9 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+mod atomic_write;
+pub use atomic_write::atomic;
+
 pub fn timestamp() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -24,7 +27,9 @@ pub fn default_data_dir() -> Result<PathBuf> {
     if let Some(p) = std::env::var_os("CODEX_UNDO_DATA_DIR") {
         return Ok(p.into());
     }
-    if let Some(p) = std::env::var_os("XDG_DATA_HOME") {
+    if let Some(p) = std::env::var_os("XDG_DATA_HOME")
+        && Path::new(&p).is_absolute()
+    {
         return Ok(PathBuf::from(p).join("codex-undo"));
     }
     let home = PathBuf::from(std::env::var_os("HOME").context("HOME is unset")?);
@@ -60,19 +65,6 @@ fn private_dir(path: &Path) -> Result<()> {
         "store directory must be a real directory"
     );
     fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
-    Ok(())
-}
-/// Named-temp-file rename and directory fsync. Old destination survives failures.
-pub fn atomic(path: &Path, data: &[u8], mode: u32) -> Result<()> {
-    let parent = path.parent().context("path has no parent")?;
-    fs::create_dir_all(parent)?;
-    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
-    tmp.write_all(data)?;
-    tmp.as_file()
-        .set_permissions(fs::Permissions::from_mode(mode))?;
-    tmp.as_file().sync_all()?;
-    tmp.persist(path).map_err(|e| e.error)?;
-    File::open(parent)?.sync_all()?;
     Ok(())
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

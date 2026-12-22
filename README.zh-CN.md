@@ -82,9 +82,11 @@ codex-undo gc                # 回收无引用对象，保留历史与恢复快�
 撤销新增文件后可能留下空目录。冲突检测识别内容差异，不能证明是谁改的。
 
 默认存储位置：Linux 的 `~/.local/share/codex-undo/`、macOS 的
-`~/Library/Application Support/codex-undo/`，设定 XDG_DATA_HOME 时优先使用它。
+`~/Library/Application Support/codex-undo/`，仅当 `XDG_DATA_HOME` 是绝对路径时才优先使用它。
 选择存储位置时，`--data-dir PATH` 优先于 `CODEX_UNDO_DATA_DIR`，然后才是
 `XDG_DATA_HOME` 和系统默认目录。显式指定路径时无需设置 `HOME`。
+如果旧版使用了空值或相对路径，可以用 `codex-undo --data-dir PATH status --all`
+查看旧记录。PATH 指向旧存储目录（包括最后一级 `codex-undo`）。现有文件不会移动。
 blob/manifest 采用 BLAKE3；会话是带校验的追加日志；跨进程锁覆盖 hook 与命令。
 残缺日志尾部不破坏此前完整记录。stat 缓存比较 inode/device、大小、纳秒
 mtime/ctime 与权限，近期指纹不可信时重算，恢复比较始终读取完整内容。

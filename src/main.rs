@@ -1,9 +1,13 @@
+mod list;
+
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Parser, Subcommand};
 use codex_undo::*;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
+
+mod status;
 
 #[derive(Parser)]
 #[command(
@@ -321,12 +325,15 @@ fn run(cli: Cli) -> Result<()> {
         return Ok(());
     }
     let mut store = Store::open(root)?;
-    if let Ok(failures) = fs::read_to_string(store.root.join("hook-failures.log")) {
-        eprintln!(
-            "GAP: {} hook failure(s) in {}",
-            failures.lines().count(),
-            store.root.join("hook-failures.log").display()
-        );
+    let failure_log = store.root.join("hook-failures.log");
+    if let Ok(failures) = fs::read_to_string(&failure_log) {
+        let count = failures
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .count();
+        if count > 0 {
+            eprintln!("GAP: {count} hook failure(s) in {}", failure_log.display());
+        }
     }
     match cli.command {
         Command::Gc => {
@@ -376,9 +383,8 @@ fn run(cli: Cli) -> Result<()> {
                 s.gaps.len()
             );
             for t in s.turns.iter().rev() {
-                let start = store.manifest(&t.start)?;
-                let end = t.end.as_deref().map(|id| store.manifest(id)).transpose()?;
-                let count = end.as_ref().map(|end| changed_file_count(&start, end));
+                let count =
+                    list::changed_files(&t.start, t.end.as_deref(), |id| store.manifest(id))?;
                 println!(
                     "{} {} {} files={}{}",
                     t.number,
@@ -416,10 +422,9 @@ fn run(cli: Cli) -> Result<()> {
                 );
             }
             if let Some(latest) = s.latest {
-                for e in store.manifest(&latest)?.values() {
-                    if let Entry::File { blob, .. } = e {
-                        store.blob(blob)?;
-                    }
+                let manifest = store.manifest(&latest)?;
+                for blob in status::blob_ids(&manifest) {
+                    store.blob(blob)?;
                 }
                 println!("Latest checkpoint objects verified.");
             }

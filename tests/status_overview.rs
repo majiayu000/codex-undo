@@ -95,3 +95,29 @@ fn overview_keeps_a_workspace_with_a_newline_on_one_row() {
         [format!("fixture {label} turns=0 gaps=0 unfinished=0")]
     );
 }
+
+#[test]
+fn overview_counts_only_nonblank_hook_failures() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = tmp.path().join("store");
+    fs::create_dir_all(&store).unwrap();
+    let path = store.join("hook-failures.log");
+    for (contents, expected) in [("\n \t\r\n", 0), ("failed once\n\n \t\nfailed twice", 2)] {
+        fs::write(&path, contents).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_codex-undo"))
+            .env_clear()
+            .current_dir(tmp.path())
+            .arg("--data-dir")
+            .arg(&store)
+            .args(["status", "--all"])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        if expected == 0 {
+            assert!(stderr.is_empty(), "{stderr}");
+        } else {
+            assert!(stderr.contains("GAP: 2 hook failure(s)"), "{stderr}");
+        }
+    }
+}
