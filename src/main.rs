@@ -328,14 +328,10 @@ fn run(cli: Cli) -> Result<()> {
     }
     let mut store = Store::open(root)?;
     let failure_log = store.root.join("hook-failures.log");
-    if let Ok(failures) = fs::read_to_string(&failure_log) {
-        let count = failures
-            .lines()
-            .filter(|line| !line.trim().is_empty())
-            .count();
-        if count > 0 {
-            eprintln!("GAP: {count} hook failure(s) in {}", failure_log.display());
-        }
+    if let Ok(count) = fs::File::open(&failure_log).and_then(status::hook_failure_count)
+        && count > 0
+    {
+        eprintln!("GAP: {count} hook failure(s) in {}", failure_log.display());
     }
     match cli.command {
         Command::Gc => {
