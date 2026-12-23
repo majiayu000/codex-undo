@@ -6,12 +6,13 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::Read;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod atomic_write;
+mod journal;
 pub use atomic_write::atomic;
 
 pub fn timestamp() -> u64 {
@@ -341,32 +342,7 @@ impl Store {
         Ok(s)
     }
     fn append(&self, s: &mut Session, r: Record) -> Result<()> {
-        let checksum = hash(&serde_json::to_vec(&r)?);
-        let mut b = serde_json::to_vec(&Line {
-            record: r.clone(),
-            checksum,
-        })?;
-        b.push(b'\n');
-        let p = self.logpath(&s.id);
-        let mut f = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .append(true)
-            .mode(0o600)
-            .custom_flags(libc_no_follow())
-            .open(&p)?;
-        let mut old = Vec::new();
-        f.read_to_end(&mut old)?;
-        if !old.is_empty() && old.last() != Some(&b'\n') {
-            let end = old.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
-            f.set_len(end as u64)?;
-        }
-        f.write_all(&b)?;
-        f.sync_all()?;
-        File::open(p.parent().context("journal parent")?)?.sync_all()?;
-        s.apply(r);
-        Ok(())
+        journal::append(&self.logpath(&s.id), s, r)
     }
     pub fn gap(&self, s: &mut Session, message: String) -> Result<()> {
         if !s.gaps.contains(&message) {
@@ -1171,6 +1147,7 @@ use std::os::unix::ffi::OsStringExt;
 mod crash_tests {
     use super::*;
     use serde_json::json;
+    use std::io::Write;
     fn fixture() -> (tempfile::TempDir, Store, PathBuf) {
         let tmp = tempfile::tempdir().unwrap();
         let cwd = tmp.path().join("workspace");
