@@ -121,3 +121,36 @@ fn overview_counts_only_nonblank_hook_failures() {
         }
     }
 }
+
+#[test]
+fn overview_keeps_multiline_store_path_on_one_summary_row() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = tmp.path().join("first\nsecond");
+    fs::create_dir_all(store.join("sessions")).unwrap();
+    journal(&store.join("sessions"), tmp.path(), "fixture", false);
+    let label = serde_json::to_string(&store.canonicalize().unwrap().to_string_lossy()).unwrap();
+    for args in [
+        &["status", "--all"][..],
+        &["--session", "fixture", "status"][..],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_codex-undo"))
+            .env_clear()
+            .current_dir(tmp.path())
+            .arg("--data-dir")
+            .arg(&store)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        let summary = stdout
+            .lines()
+            .find(|line| line.starts_with("Store:"))
+            .unwrap();
+        assert!(
+            summary.starts_with(&format!("Store: {label} (")),
+            "{stdout}"
+        );
+        assert!(summary.ends_with(" bytes)"), "{stdout}");
+    }
+}

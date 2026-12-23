@@ -364,7 +364,11 @@ fn run(cli: Cli) -> Result<()> {
                     unfinished
                 );
             }
-            println!("Store: {} ({} bytes)", store.root.display(), store.bytes()?);
+            println!(
+                "Store: {} ({} bytes)",
+                diff_label(&store.root)?,
+                store.bytes()?
+            );
             return Ok(());
         }
         _ => {}
@@ -404,7 +408,11 @@ fn run(cli: Cli) -> Result<()> {
         Command::Status { .. } => {
             let store_bytes = store.bytes()?;
             println!("Session {} | {} turns", s.id, s.turns.len());
-            println!("Store: {} ({} bytes)", store.root.display(), store_bytes);
+            println!(
+                "Store: {} ({} bytes)",
+                diff_label(&store.root)?,
+                store_bytes
+            );
             println!("Coverage is partial; status cannot detect hooks that never ran.");
             for gap in &s.gaps {
                 println!("GAP: {gap}");
