@@ -183,10 +183,12 @@ fn prompt_preview<'a>(words: impl Iterator<Item = &'a str>) -> String {
             preview.push(' ');
             remaining -= 1;
         }
+        let mut end = 0;
         for ch in word.chars().take(remaining) {
-            preview.push(ch);
+            end += ch.len_utf8();
             remaining -= 1;
         }
+        preview.push_str(&word[..end]);
         if remaining == 0 {
             break;
         }
@@ -699,5 +701,16 @@ mod list_count_tests {
         let allocations = COUNT.with(|count| count.replace(None).unwrap());
         assert_eq!(changed, 3);
         assert_eq!(allocations, 0);
+    }
+    #[test]
+    fn list_preview_allocates_once_for_one_long_word() {
+        for word in ["a".repeat(4096), "界".repeat(4096), "🐈".repeat(4096)] {
+            COUNT.with(|count| count.set(Some(0)));
+            let preview = prompt_preview(std::iter::once(word.as_str()));
+            let allocations = COUNT.with(|count| count.replace(None).unwrap());
+            assert_eq!(preview, word.chars().take(60).collect::<String>());
+            assert_eq!(allocations, 1, "preview allocations");
+        }
+        assert_eq!(prompt_preview(["ab", "界", "🐈x"].into_iter()), "ab 界 🐈x");
     }
 }
