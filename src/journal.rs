@@ -1,7 +1,7 @@
 use super::{Line, Record, Session, hash, libc_no_follow};
 use anyhow::{Context, Result};
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
@@ -27,10 +27,19 @@ pub(super) fn append(path: &Path, session: &mut Session, record: Record) -> Resu
         .mode(0o600)
         .custom_flags(libc_no_follow())
         .open(path)?;
-    let mut old = Vec::new();
-    f.read_to_end(&mut old)?;
     let mut recovery = None;
-    if !old.is_empty() && old.last() != Some(&b'\n') {
+    let len = f.seek(SeekFrom::End(0))?;
+    let mut last = *b"\n";
+    if len != 0 {
+        f.seek(SeekFrom::End(-1))?;
+        f.read_exact(&mut last)?;
+    }
+    if last[0] != b'\n' {
+        // The ordinary append needs only the final byte. Read the history
+        // only when locating the boundary of an interrupted append.
+        f.rewind()?;
+        let mut old = Vec::new();
+        f.read_to_end(&mut old)?;
         // The incomplete-tail warning in read_log is transient. Keep a
         // durable warning when normal recording trims the tail, so the next
         // status still reports incomplete historical coverage.
