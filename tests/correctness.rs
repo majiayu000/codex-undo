@@ -562,3 +562,53 @@ fn restoring_ignore_file_uses_policy_from_operation_start() {
         b"normal\n"
     );
 }
+
+#[test]
+fn turn_start_reports_tracked_file_that_became_a_directory() {
+    let mut f = Fixture::new();
+    f.write("notes.txt", b"original");
+    f.start(1);
+    f.stop(1);
+    fs::remove_file(f.cwd.join("notes.txt")).unwrap();
+    fs::create_dir(f.cwd.join("notes.txt")).unwrap();
+    f.start(2);
+    let s = f.store.load("test-session").unwrap();
+    let manifest = f.store.manifest(&s.turns[1].start).unwrap();
+    assert!(matches!(
+        manifest.get(&f.cwd.join("notes.txt")),
+        Some(Entry::Skipped { .. })
+    ));
+    assert!(
+        s.gaps
+            .iter()
+            .any(|gap| gap.contains("skipped") && gap.contains("notes.txt")),
+        "{:?}",
+        s.gaps
+    );
+    f.stop(2);
+    let s = f.store.load("test-session").unwrap();
+    assert_eq!(
+        s.gaps
+            .iter()
+            .filter(|gap| gap.contains("notes.txt"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn turn_start_does_not_warn_about_recorded_absence() {
+    let mut f = Fixture::new();
+    f.write("notes.txt", b"original");
+    f.start(1);
+    f.stop(1);
+    fs::remove_file(f.cwd.join("notes.txt")).unwrap();
+    f.start(2);
+    let s = f.store.load("test-session").unwrap();
+    let manifest = f.store.manifest(&s.turns[1].start).unwrap();
+    assert!(matches!(
+        manifest.get(&f.cwd.join("notes.txt")),
+        Some(Entry::Absent)
+    ));
+    assert!(s.gaps.is_empty(), "{:?}", s.gaps);
+}
