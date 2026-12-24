@@ -12,6 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod atomic_write;
+mod coverage;
 mod journal;
 pub use atomic_write::atomic;
 
@@ -552,11 +553,7 @@ impl Store {
         }
         let added = paths.difference(&s.tracked).cloned().collect();
         let id = self.snapshot(&paths, &policy, true)?;
-        for (p, e) in self.manifest(&id)? {
-            if let Entry::Skipped { reason } = e {
-                self.gap(s, format!("skipped {}: {reason}", p.display()))?;
-            }
-        }
+        coverage::report_skipped(self, s, &id)?;
         self.append(
             s,
             Record::Checkpoint {
@@ -617,6 +614,7 @@ impl Store {
             let mut paths = s.tracked.clone();
             paths.extend(new);
             let start = self.snapshot(&paths, &policy, true)?;
+            coverage::report_skipped(self, &mut s, &start)?;
             let number = s.turns.len() + 1;
             let prompt = v["prompt"]
                 .as_str()
