@@ -26,9 +26,14 @@ Session/turn/tool identifiers are mapped consistently to anonymous identifiers;
 workspace/transcript paths are replaced; scratch tool outputs are removed. The
 payload structure is retained. These were not constructed from a schema.
 Schemas from official OpenAI source commit
-`0e1520605f67969b58e53762be4d675c036a981d` supplement the captures. **29 inputs**
-validate against those generated schemas; that source has no generated Interrupt
-input schema, so its single capture remains runtime evidence, not a schema pass.
+`0e1520605f67969b58e53762be4d675c036a981d` supplement the captures. **30 inputs**
+validate against those generated schemas, including the existing Interrupt input.
+The verifier now includes the generated `interrupt.command.input.schema.json`
+at the same pin. A derived copy of the sanitized Interrupt capture without
+`turn_id` is rejected; the original capture is unchanged. With a local checkout
+of that pin and `jsonschema` installed, run
+`python scripts/test-check-protocol.py --upstream <checkout>` to repeat
+the valid and invalid Interrupt controls.
 The original pin omitted the real CLI `source=fork` value. The current official
 schema includes it; the pin was updated instead of rewriting the capture.
 Actual pinned raw GitHub source retrieval was checked.

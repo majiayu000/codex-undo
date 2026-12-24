@@ -8,7 +8,7 @@ parser.add_argument('--check-current', action='store_true', help='fail if upstre
 args = parser.parse_args()
 root = pathlib.Path(__file__).resolve().parents[1]
 commit = '0e1520605f67969b58e53762be4d675c036a981d'
-events = {'SessionStart':'session-start','UserPromptSubmit':'user-prompt-submit','PreToolUse':'pre-tool-use','PostToolUse':'post-tool-use','Stop':'stop','SubagentStart':'subagent-start','SubagentStop':'subagent-stop'}
+events = {'SessionStart':'session-start','UserPromptSubmit':'user-prompt-submit','PreToolUse':'pre-tool-use','PostToolUse':'post-tool-use','Stop':'stop','SubagentStart':'subagent-start','SubagentStop':'subagent-stop','Interrupt':'interrupt'}
 # jsonschema is used only by this developer verification script.
 import jsonschema
 schemas = {}
