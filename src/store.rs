@@ -8,7 +8,7 @@ use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -131,19 +131,26 @@ impl Store {
     }
     fn read_log(&self, p: &Path) -> Result<Session> {
         let mut s = Session::default();
-        let bytes = match fs::read(p) {
-            Ok(b) => b,
+        let file = match File::open(p) {
+            Ok(f) => f,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(s),
             Err(e) => return Err(e.into()),
         };
         // A killed append can leave an incomplete tail. Completed records are checksummed.
-        for line in bytes.split_inclusive(|b| *b == b'\n') {
+        // Reuse the record buffer instead of allocating the entire journal before replay.
+        let mut reader = BufReader::new(file);
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            if reader.read_until(b'\n', &mut line)? == 0 {
+                break;
+            }
             if line.last() != Some(&b'\n') {
                 s.gaps
                     .push("incomplete journal tail; previous durable records retained".into());
                 break;
             }
-            let l: Line = serde_json::from_slice(line)
+            let l: Line = serde_json::from_slice(&line)
                 .context("corrupt completed journal record; do not restore")?;
             ensure!(
                 hash(&serde_json::to_vec(&l.record)?) == l.checksum,
