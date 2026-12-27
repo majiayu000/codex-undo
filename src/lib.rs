@@ -12,6 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 mod atomic_write;
 mod coverage;
 mod journal;
+mod restore_plan;
 mod store;
 pub use atomic_write::atomic;
 pub use store::Store;

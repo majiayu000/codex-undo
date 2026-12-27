@@ -1,7 +1,8 @@
 //! Checkpoint store persistence and operations.
 use super::{
     Change, Entry, Line, Manifest, Policy, Record, Restore, Session, Turn, atomic, coverage,
-    discover_paths, hash, journal, libc_no_follow, private_dir, timestamp, tool_paths,
+    discover_paths, hash, journal, libc_no_follow, private_dir, restore_plan, timestamp,
+    tool_paths,
 };
 use anyhow::{Context, Result, ensure};
 use fs2::FileExt;
@@ -614,6 +615,7 @@ impl Store {
             None => Manifest::new(),
         };
         let mut out = Vec::new();
+        let mut recovery = restore_plan::Recovery::default();
         for (p, to) in m {
             if policy.ignored(&p) || !s.tracked.contains(&p) || matches!(to, Entry::Skipped { .. })
             {
@@ -630,12 +632,9 @@ impl Store {
                 let mut conflict = expected.get(&p) != Some(&from);
                 if let Some(r) = &s.restore
                     && !r.complete
+                    && recovery.matches(self, r, &p, &from)?
                 {
-                    let safety = self.manifest(&r.safety)?;
-                    let applied = self.manifest(&r.applied)?;
-                    if safety.get(&p) == Some(&from) || applied.get(&p) == Some(&from) {
-                        conflict = false;
-                    }
+                    conflict = false;
                 }
                 out.push(Change {
                     path: p,
